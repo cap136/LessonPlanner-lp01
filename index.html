@@ -414,7 +414,8 @@ function flow(){var k=cl();$('flow').innerHTML=PARTS.map(function(pt){var r=k.fi
      5. a subject icon (sign-in sites like Dropbox and Canva)
      In Google Sheet mode, cover pictures for the cards on screen are looked up in the
      background (findPreviews in the Connect script) and saved to the Preview Cache tab. */
-  var MAP = {}, loaded = false, VER = 1, ASKED = {}, CANFIND = true;
+  var MAP = {}, loaded = false, VER = 1, ASKED = {}, CANFIND = true, SHOTS = {};
+  try { SHOTS = JSON.parse(localStorage.getItem('lp:shots') || '{}'); } catch (e) {}
   var on = true;
   try { on = localStorage.getItem('pvPictures') !== 'off'; } catch (e) {}
   if (!on) document.body.classList.add('pv-off');
@@ -500,12 +501,12 @@ function flow(){var k=cl();$('flow').innerHTML=PARTS.map(function(pt){var r=k.fi
     if (url) {
       if (!src && fb[1] !== 'cover') a.classList.add('shot');
       var img = new Image(); img.loading = 'lazy'; img.decoding = 'async'; img.alt = ''; img.referrerPolicy = 'no-referrer';
-      var tries = 0;
       img.onerror = function () { a.innerHTML = iconHtml; };
-      if (!src && fb[1] === 'mshot') img.onload = function () {
+      if (!src && fb[1] === 'mshot' && !SHOTS[url]) {
         // the screenshot service first sends a "still making it" picture; check back a few times
-        if (img.naturalWidth && img.naturalWidth !== 600 && tries < 6) { tries++; setTimeout(function () { img.src = url + '&r=' + tries; }, 3500); }
-      };
+        [6000, 15000, 30000].forEach(function (ms, n) { setTimeout(function () { if (img.isConnected) img.src = url + '&r=' + (n + 1); }, ms); });
+        setTimeout(function () { SHOTS[url] = 1; try { localStorage.setItem('lp:shots', JSON.stringify(SHOTS)); } catch (e) {} }, 31000);
+      }
       img.src = url; a.appendChild(img);
       var b = document.createElement('span'); b.className = 'pv-badge'; b.textContent = label(href); a.appendChild(b);
     } else {
