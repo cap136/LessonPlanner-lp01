@@ -34,6 +34,13 @@ function remote(fn,args,c){c=c||conn();if(!c)return Promise.reject(new Error('No
 var BANKS=null,BCACHE={};
 function bankList(){return BANKS||(BANKS=fetch('banks/index.json').then(function(r){return r.json()}).catch(function(){return []}))}
 function bank(id){return BCACHE[id]||(BCACHE[id]=bankList().then(function(l){var b=l.filter(function(x){return x.id===id})[0];if(!b)return null;return fetch('banks/'+b.file).then(function(r){return r.json()}).then(function(d){d.meta=b;return d})}).catch(function(){return null}))}
+/* preview pictures saved with the banks: banks/previews.json ({link: picture}) and any bank "Preview Image" column */
+function pvHash(s){var h=5381;for(var i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36)}
+var BPV=null;
+function bankPreviews(){return BPV||(BPV=Promise.all([fetch('banks/previews.json').then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}),chosenBanks()]).then(function(a){var out={};
+  Object.keys(a[0]||{}).forEach(function(l){var v=a[0][l];if(v&&/^https?:/i.test(v))out[pvHash(String(l).trim())]=v});
+  a[1].forEach(function(b){var cl=b.head.indexOf('Link'),cp=b.head.indexOf('Preview Image');if(cl<0||cp<0)return;b.rows.forEach(function(r){var v=String(r[cp]||'').trim();if(/^https?:/i.test(v))out[pvHash(String(r[cl]).trim())]=v})});
+  return out}))}
 function chosenBanks(){return Promise.all(chosen().map(bank)).then(function(a){return a.filter(Boolean)})}
 function mergeLib(base){return chosenBanks().then(function(bs){var seen={},out=[];
   function add(r){var k=String(r[3]||'').trim().toLowerCase();if(k&&seen[k])return;if(k)seen[k]=1;out.push(r)}
@@ -61,7 +68,7 @@ var LOCAL={
     var i=d.plans.findIndex(function(x){return x['Plan ID']===id});if(i<0)d.plans.push(o);else d.plans[i]=o;saveLS(d);return id},
   savePlanResources:function(id,list){var d=LS();d.links=d.links.filter(function(k){return k['Plan ID']!==id}).concat(list.map(function(o,i){return {'Plan ID':id,'Resource ID':o.rid||'','Resource Name':o.name||'','Link':o.link||'','Lesson Part':o.part||'','Order':String(i+1),'Note':o.note||''}}));saveLS(d);return true},
   saveWording:function(type,code,text){var w=lsGet('lp:wording',{});w[code+'|'+type]=text;lsSet('lp:wording',w);return true},
-  getPreviewMapPlanner:function(){return {}},
+  getPreviewMapPlanner:function(){return bankPreviews()},
   fileForPrint:function(url){url=String(url||'').trim();var no={ok:false,why:'In Try it mode only direct PDF or picture links that allow it can be printed. Connect your Google Sheet (⚙️) to print Drive and Dropbox files.'};
     if(!/^https?:/i.test(url))return {ok:false,why:'No file link'};
     return fetch(url).then(function(r){if(!r.ok)throw 0;var ct=r.headers.get('Content-Type')||'';return r.arrayBuffer().then(function(b){var h=String.fromCharCode.apply(null,new Uint8Array(b.slice(0,4)));
@@ -71,6 +78,7 @@ function call(fn,args){args=args||[];
   if(mode()==='local'){var f=LOCAL[fn];if(!f)return Promise.reject(new Error('Not available in Try it mode: '+fn));try{return Promise.resolve(f.apply(null,args))}catch(er){return Promise.reject(er)}}
   if(fn==='getLibrary')return remote('getLibrary').then(function(s){return mergeLib(JSON.parse(s||'[]'))});
   if(fn==='getStandards')return remote('getStandards').then(function(s){return mergeStd(JSON.parse(s||'[]'))});
+  if(fn==='getPreviewMapPlanner')return Promise.all([bankPreviews(),remote(fn,args).catch(function(){return {}})]).then(function(a){var o={};for(var k in a[0])o[k]=a[0][k];for(var k2 in (a[1]||{}))o[k2]=a[1][k2];return o});
   return remote(fn,args)}
 window.LP_CALL=call;
 
